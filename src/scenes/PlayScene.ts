@@ -19,11 +19,12 @@ import { apply, evaluate, type LogicContext } from '../systems/Logic';
 import { QuestSystem } from '../systems/Quests';
 import { readSave, writeSave, type SaveData } from '../systems/Save';
 import { WorldState } from '../systems/WorldState';
-import { drawDefeat, drawDialogue, drawHud, drawJournal, drawMap, drawPause } from '../ui/Hud';
+import { drawCharacter, drawDefeat, drawDialogue, drawHud, drawJournal, drawMap, drawPause } from '../ui/Hud';
+import { STATS } from '../systems/Progression';
 import { World } from '../world/World';
 import { WorldGen } from '../world/WorldGen';
 
-export type Mode = 'play' | 'dialogue' | 'map' | 'journal' | 'pause' | 'dead';
+export type Mode = 'play' | 'dialogue' | 'map' | 'journal' | 'character' | 'pause' | 'dead';
 
 interface Toast {
   text: string;
@@ -57,6 +58,7 @@ export class PlayScene implements Scene {
   banner: { text: string; sub?: string; t: number } | null = null;
   interactTarget: Npc | null = null;
   private currentLandmark: string | undefined;
+  statCursor = 0;
   private areaTimer = 0;
 
   constructor(readonly game: Game, art: TileArt, save?: SaveData) {
@@ -87,6 +89,8 @@ export class PlayScene implements Scene {
       this.toast('Explore freely. Every choice is remembered.', '#ffdf3a', 6);
       this.toast('Elder Hoshiro waits in the plaza. Esc for controls.', '#f4ecd8', 6);
     }
+    this.player.applyStats(this);
+    if (!save) this.player.hp = this.player.maxHp;
     this.entities.push(this.player);
     this.camera.snap(this.player.x, this.player.y);
   }
@@ -126,6 +130,20 @@ export class PlayScene implements Scene {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + (e.amount as number));
       this.player.chakra = this.player.maxChakra;
     });
+    b.on('xp.gained', (e) => this.toast(`+${e.amount} XP`, '#c8a8ff'));
+    b.on('level.up', (e) => {
+      const p = this.player;
+      p.applyStats(this);
+      p.hp = p.maxHp;
+      p.chakra = p.maxChakra;
+      for (let i = 0; i < 4; i++) this.particles.burst(p.x, p.y - 4 - i * 4, '#ffdf3a', 8);
+      this.banner = { text: `Level ${e.level}!`, sub: 'Stat points gained. Press C to spend them.', t: 3.5 };
+    });
+    b.on('rank.changed', (e) => {
+      const r = CONTENT.ranks[e.rank as string];
+      this.banner = { text: `Rank: ${r?.name ?? e.rank}`, sub: r?.description, t: 4 };
+    });
+    b.on('area.discovered', () => this.applyEffect({ xp: 30 }));
     b.on('dialogue.end', () => {
       if (this.mode === 'dialogue') this.mode = 'play';
     });
@@ -149,7 +167,7 @@ export class PlayScene implements Scene {
 
   /** Hostility is computed from world state every time: choices take effect instantly. */
   isHostile(a: Actor): boolean {
-    if (!(a instanceof Npc) || a.dead) return false;
+    if (!(a instanceof Npc) || a.dead || a.yielded || a.leaving > 0) return false;
     if (a.aggro) return true;
     if (a.opts.named && this.state.hostileNpcs[a.id]) return true;
     if (a.opts.hostileWhen) return evaluate(a.opts.hostileWhen, this.logicCtx);
@@ -188,7 +206,7 @@ export class PlayScene implements Scene {
     let best: Npc | null = null;
     let bd = 30;
     for (const a of this.actors) {
-      if (!(a instanceof Npc) || a.dead || !a.opts.dialogue) continue;
+      if (!(a instanceof Npc) || a.dead || !a.talkable) continue;
       const d = this.player.distTo(a);
       if (d < bd && (overlaps(box, a.body) || d < 16)) {
         bd = d;
@@ -205,13 +223,14 @@ export class PlayScene implements Scene {
       this.toast(`${npc.name} won't talk to you!`, '#ff7a6a');
       return;
     }
-    npc.faceToward(this.player.x, this.player.y);
-    this.startDialogue(npc.opts.dialogue!, npc);
+    if (!npc.yielded) npc.faceToward(this.player.x, this.player.y);
+    this.startDialogue(npc.currentDialogue!, npc);
   }
 
   onPlayerDefeated(): void {
     this.mode = 'dead';
     this.dialogue.end();
+    this.bus.emit('player.defeated');
   }
 
   private respawn(): void {
@@ -285,6 +304,18 @@ export class PlayScene implements Scene {
           this.mode = next;
         }
         return;
+      case 'character':
+        if (inp.pressed('up')) this.statCursor = (this.statCursor + STATS.length - 1) % STATS.length;
+        if (inp.pressed('down')) this.statCursor = (this.statCursor + 1) % STATS.length;
+        if ((inp.pressed('confirm') || inp.pressed('right')) && this.state.statPoints > 0) {
+          this.state.statPoints -= 1;
+          this.state.stats[STATS[this.statCursor].id] += 1;
+          const before = this.player.maxHp;
+          this.player.applyStats(this);
+          this.player.hp += this.player.maxHp - before;
+        }
+        if (this.game.keyPressed('KeyC') || inp.pressed('back')) this.mode = 'play';
+        return;
       case 'pause':
         if (inp.pressed('pause')) this.mode = 'play';
         if (this.game.keyPressed('KeyN')) this.game.newGame();
@@ -299,6 +330,7 @@ export class PlayScene implements Scene {
     if (inp.pressed('pause')) return void (this.mode = 'pause');
     if (inp.pressed('map')) return void (this.mode = 'map');
     if (inp.pressed('journal')) return void (this.mode = 'journal');
+    if (this.game.keyPressed('KeyC')) return void (this.mode = 'character');
     if (inp.pressed('save')) this.save();
     if (inp.pressed('load')) return this.game.continueGame();
 
@@ -396,6 +428,7 @@ export class PlayScene implements Scene {
     if (this.mode === 'dialogue') drawDialogue(r, this.dialogue);
     else if (this.mode === 'map') drawMap(r, this);
     else if (this.mode === 'journal') drawJournal(r, this);
+    else if (this.mode === 'character') drawCharacter(r, this);
     else if (this.mode === 'pause') drawPause(r);
     else if (this.mode === 'dead') drawDefeat(r);
   }

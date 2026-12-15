@@ -1,4 +1,4 @@
-import type { QuestStatus } from '../data/types';
+import type { QuestStatus, StatId } from '../data/types';
 
 export interface QuestProgress {
   stage: string;
@@ -23,6 +23,12 @@ export class WorldState {
   discovered: Record<string, boolean> = {};
   explored: Record<string, boolean> = {};
   respawn = 'leaf_village';
+  // --- progression ---
+  level = 1;
+  xp = 0;
+  statPoints = 0;
+  stats: Record<StatId, number> = { vitality: 0, chakra: 0, taijutsu: 0, ninjutsu: 0, agility: 0 };
+  rank = 'genin';
   day = 1;
   hour = 8;
 
@@ -52,6 +58,8 @@ export class WorldState {
   }
 
   static fromJSON(data: Record<string, unknown>): WorldState {
-    return Object.assign(new WorldState(), structuredClone(data));
+    const s = Object.assign(new WorldState(), structuredClone(data));
+    s.stats = { ...new WorldState().stats, ...s.stats }; // older saves
+    return s;
   }
 }

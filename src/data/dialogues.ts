@@ -12,6 +12,10 @@ export const DIALOGUES: Record<string, DialogueDef> = {
       { when: { quest: 'missing_scroll', status: 'inactive' }, start: 'intro' },
       { when: { quest: 'missing_scroll', stage: 'report' }, start: 'remind' },
       { when: { all: [{ quest: 'missing_scroll', stage: 'decide' }, HAS_SCROLL] }, start: 'has_scroll' },
+      {
+        when: { all: [{ rank: 'chunin' }, { level: 6 }, { rep: 'leaf', op: '>=', value: 50 }, { not: { quest: 'missing_scroll', stage: ['sold', 'rogue'] } }] },
+        start: 'jonin',
+      },
       { when: { quest: 'missing_scroll', stage: 'returned' }, start: 'thanks' },
       { when: { quest: 'missing_scroll', stage: ['sold', 'rogue'] }, start: 'betrayed' },
       { start: 'idle' },
@@ -94,6 +98,15 @@ export const DIALOGUES: Record<string, DialogueDef> = {
         text: 'Councillor Daizen... I feared as much. The council will hear this. Perhaps Kazan can finally come home. Take the Fireball technique, with my gratitude.',
       },
       thanks: { text: 'The village owes you a great debt, {title}.' },
+      jonin: {
+        text: 'You have grown strong, and the people trust you. The council has agreed: you are ready to stand among our Jonin.',
+        choices: [
+          { text: 'I accept. I will protect the Leaf.', effects: [{ rank: 'jonin' }, { xp: 200 }, { addRep: 'leaf', value: 10 }, { karma: 3 }], next: 'jonin_done' },
+          { text: "I'm not ready for that.", next: 'jonin_wait' },
+        ],
+      },
+      jonin_done: { text: 'Then wear the flak jacket with pride, Jonin.' },
+      jonin_wait: { text: 'Humility suits a shinobi. The offer stands.' },
       betrayed: { text: "You sold the Leaf's secrets. Leave my sight before the guards remember your face." },
       idle: { text: 'The Leaf endures because its people look after one another.' },
     },
@@ -208,6 +221,7 @@ export const DIALOGUES: Record<string, DialogueDef> = {
   kazan: {
     id: 'kazan',
     entries: [
+      { when: { flag: 'yielded:kazan' }, start: 'beaten' },
       { when: { all: [{ flag: 'clan_pardon' }, { not: { flag: 'kazan_home' } }] }, start: 'pardoned' },
       { when: { all: [{ flag: 'kazan_gave_scroll' }, HAS_SCROLL, { quest: 'missing_scroll', stage: 'decide' }] }, start: 'waiting' },
       { when: { quest: 'missing_scroll', stage: 'rogue' }, start: 'brother' },
@@ -253,6 +267,14 @@ export const DIALOGUES: Record<string, DialogueDef> = {
         effects: [{ setFlag: 'kazan_gave_scroll' }, { give: 'forbidden_scroll' }, { addRep: 'rogue', value: 10 }],
       },
       fight: { text: 'Then come!' },
+      beaten: {
+        text: "Enough! ...You're stronger than you look. Fine. Take the scroll. But read the sealed record before you hand it to anyone.",
+        effects: [{ if: { not: { flag: 'kazan_gave_scroll' } }, then: [{ setFlag: 'kazan_gave_scroll' }, { give: 'forbidden_scroll' }] }],
+        choices: [
+          { text: "Go. I won't stop you.", effects: [{ speaker: 'spare' }, { karma: 5 }, { setFlag: 'kazan_spared' }] },
+          { text: 'No more running, Kazan.', effects: [{ speaker: 'execute' }] },
+        ],
+      },
       waiting: {
         text: 'You still carry it. Have you decided who you are?',
         choices: [
@@ -320,6 +342,7 @@ export const DIALOGUES: Record<string, DialogueDef> = {
   gonzo: {
     id: 'gonzo',
     entries: [
+      { when: { flag: 'yielded:boss_gonzo' }, start: 'beaten' },
       { when: { flag: 'joined_bandits' }, start: 'ally' },
       { when: { flag: 'gonzo_fight' }, start: 'fight' },
       { start: 'hi' },
@@ -342,6 +365,14 @@ export const DIALOGUES: Record<string, DialogueDef> = {
         effects: [{ setFlag: 'joined_bandits' }, { addRep: 'bandits', value: 120 }, { karma: -10 }, { give: 'ryo', count: 100 }],
       },
       ally: { text: 'Partner! Business is good.' },
+      beaten: {
+        text: "Ugh... alright, ALRIGHT! You win! We'll clear out, I swear!",
+        choices: [
+          { text: "Go, and don't come back.", effects: [{ setFlag: 'bandits_gone' }, { karma: 3 }] },
+          { text: 'Your stash. All of it. Then go.', effects: [{ give: 'ryo', count: 250 }, { setFlag: 'bandits_gone' }, { karma: -2 }] },
+          { text: "You've robbed your last traveler.", effects: [{ speaker: 'execute' }] },
+        ],
+      },
     },
   },
 
@@ -406,6 +437,63 @@ export const DIALOGUES: Record<string, DialogueDef> = {
         effects: [{ setFlag: 'knows_truth' }],
         next: 'read',
       },
+    },
+  },
+
+  surrender: {
+    id: 'surrender',
+    entries: [{ start: 'beg' }],
+    nodes: {
+      beg: {
+        text: 'I yield! I yield! Please... spare me!',
+        choices: [
+          { text: 'Get out of here. Change your ways.', effects: [{ speaker: 'spare' }, { karma: 3 }] },
+          { text: 'Empty your pockets first.', effects: [{ speaker: 'rob' }, { karma: -2 }] },
+          { text: 'No mercy.', effects: [{ speaker: 'execute' }] },
+        ],
+      },
+    },
+  },
+
+  proctor: {
+    id: 'proctor',
+    entries: [
+      { when: { quest: 'chunin_exam', stage: 'passed' }, start: 'passed' },
+      { when: { rank: 'missing_nin' }, start: 'traitor' },
+      { when: { rank: ['chunin', 'jonin'] }, start: 'colleague' },
+      { when: { quest: 'chunin_exam', stage: 'ready' }, start: 'rules' },
+      { when: { quest: 'chunin_exam', status: 'inactive' }, start: 'intro' },
+      { start: 'colleague' },
+    ],
+    nodes: {
+      intro: {
+        text: "Proctor Rinko. I run the Chunin Exam. Most genin who stand where you're standing aren't ready. Are you?",
+        choices: [
+          { text: 'I want to take the exam.', when: { level: 3 }, locked: 'reach level 3', effects: [{ startQuest: 'chunin_exam' }], next: 'rules' },
+          { text: 'What does a Chunin do?', next: 'what' },
+          { text: 'Not today.' },
+        ],
+      },
+      what: { text: 'Leads squads. Makes the hard calls when no one else is there to make them. Every Chunin also picks a specialty.', next: 'intro' },
+      rules: {
+        text: "The final trial is a duel. Me. Beat me down until I yield. Don't kill me; I'd take that personally.",
+        choices: [
+          { text: "Let's go!", effects: [{ setFlag: 'exam_duel' }], next: 'begin' },
+          { text: 'Give me some time.' },
+        ],
+      },
+      begin: { text: 'Show me what you have!' },
+      passed: {
+        text: 'Hah... you got me. Congratulations, Chunin. Now choose your specialty. Choose carefully: you only get one.',
+        choices: [
+          { text: 'Medical ninjutsu (learn Healing Palm)', effects: [{ learn: 'healing_palm' }, { rank: 'chunin' }, { setFlag: 'exam_passed' }, { speaker: 'spare' }], next: 'grats' },
+          { text: 'Wind style (learn Wind Blade)', effects: [{ learn: 'wind_blade' }, { rank: 'chunin' }, { setFlag: 'exam_passed' }, { speaker: 'spare' }], next: 'grats' },
+          { text: 'Taijutsu (+50% melee damage, +2 stat points)', effects: [{ setFlag: 'style_taijutsu' }, { statPoints: 2 }, { rank: 'chunin' }, { setFlag: 'exam_passed' }, { speaker: 'spare' }], next: 'grats' },
+        ],
+      },
+      grats: { text: 'Wear that vest with pride.' },
+      colleague: { text: 'Keep your edge sharp. Squads live and die by their Chunin.' },
+      traitor: { text: "I passed you. I vouched for you. And you threw it away. Get out of my sight." },
     },
   },
 };

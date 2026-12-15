@@ -89,6 +89,14 @@ export class Renderer {
     return this.sctx.measureText(str).width / this.scale;
   }
 
+  /** Truncate with an ellipsis to fit a width in virtual pixels. */
+  fit(str: string, maxW: number, size = 7): string {
+    if (this.measure(str, size) <= maxW) return str;
+    let out = str;
+    while (out.length > 1 && this.measure(`${out}...`, size) > maxW) out = out.slice(0, -1);
+    return `${out.trimEnd()}...`;
+  }
+
   /** Greedy word wrap in virtual pixels. */
   wrap(str: string, maxW: number, size = 7): string[] {
     const lines: string[] = [];

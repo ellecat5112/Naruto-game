@@ -1,4 +1,4 @@
-import type { FactionDef, ItemDef, JutsuDef, LandmarkDef, Look, SpawnRule } from './types';
+import type { FactionDef, ItemDef, JutsuDef, LandmarkDef, Look, RankDef, SpawnRule } from './types';
 
 export const FACTIONS: FactionDef[] = [
   { id: 'leaf', name: 'Hidden Leaf', startRep: 15 },
@@ -11,6 +11,16 @@ export const JUTSU: Record<string, JutsuDef> = {
   substitution: { id: 'substitution', name: 'Substitution', cost: 15, cooldown: 1.0, description: 'Vanish in smoke and reappear ahead, briefly untouchable.' },
   fireball: { id: 'fireball', name: 'Fireball', cost: 25, cooldown: 0.7, description: 'A blazing fireball. Burns grass, trees and anyone careless.' },
   shadow_clone: { id: 'shadow_clone', name: 'Shadow Clone', cost: 40, cooldown: 6, description: 'Forbidden. Two clones fight beside you.' },
+  healing_palm: { id: 'healing_palm', name: 'Healing Palm', cost: 30, cooldown: 2, description: 'Medical ninjutsu: mend your wounds with chakra.' },
+  wind_blade: { id: 'wind_blade', name: 'Wind Blade', cost: 20, cooldown: 0.5, description: 'A piercing gust that cuts through foes, grass and trees.' },
+};
+
+/** Ninja ranks. Granted by factions through quests and dialogue ({ rank: id } effect). */
+export const RANKS: Record<string, RankDef> = {
+  genin: { id: 'genin', name: 'Genin', description: 'A fresh shinobi of the Leaf.' },
+  chunin: { id: 'chunin', name: 'Chunin', description: 'Passed the Chunin Exam. Trusted to lead.' },
+  jonin: { id: 'jonin', name: 'Jonin', description: "One of the Leaf's elite." },
+  missing_nin: { id: 'missing_nin', name: 'Missing-nin', description: 'Abandoned the village for the rogue brotherhood.' },
 };
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -45,8 +55,8 @@ const rogueLook: Look = { skin: '#e8c0a0', hair: '#30304a', style: 'long', outfi
 
 /** Random encounters, rolled per chunk per in-game day. */
 export const SPAWN_RULES: SpawnRule[] = [
-  { id: 'bandit', name: 'Bandit', faction: 'bandits', biomes: ['forest', 'plains'], chance: 0.3, group: [1, 3], look: banditLook, hp: 40, damage: 7, speed: 48, ryo: [5, 25] },
-  { id: 'raider', name: 'Desert Raider', faction: 'bandits', biomes: ['desert'], chance: 0.3, group: [1, 2], look: raiderLook, hp: 50, damage: 9, speed: 52, ryo: [10, 30] },
+  { id: 'bandit', name: 'Bandit', faction: 'bandits', biomes: ['forest', 'plains'], chance: 0.3, group: [1, 3], look: banditLook, hp: 40, damage: 7, speed: 48, ryo: [5, 25], yields: true },
+  { id: 'raider', name: 'Desert Raider', faction: 'bandits', biomes: ['desert'], chance: 0.3, group: [1, 2], look: raiderLook, hp: 50, damage: 9, speed: 52, ryo: [10, 30], yields: true },
   {
     id: 'rogue', name: 'Rogue Ninja', faction: 'rogue', biomes: ['forest', 'highlands'], chance: 0.2, group: [1, 1], minDistFromCenter: 110,
     look: rogueLook, hp: 70, damage: 12, speed: 60, ranged: true, ryo: [30, 60],

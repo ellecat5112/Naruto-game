@@ -171,6 +171,7 @@ describe('content integrity', () => {
     for (const n of CONTENT.npcs) {
       expect(lms.has(n.home.landmark), n.id).toBe(true);
       if (n.dialogue) expect(CONTENT.dialogues[n.dialogue], n.id).toBeDefined();
+      if (n.yieldDialogue) expect(CONTENT.dialogues[n.yieldDialogue], n.id).toBeDefined();
     }
   });
 

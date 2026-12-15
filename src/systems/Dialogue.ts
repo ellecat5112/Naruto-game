@@ -41,6 +41,7 @@ export class DialogueRunner {
     this.def = def;
     this.npcName = npc?.name ?? '';
     this.npcId = npc?.id;
+    this.ctx.speakerId = npc?.id;
     this.ctx.bus.emit('dialogue.start', { dialogue: id, npc: npc?.id });
     this.goto(entry.start);
     return true;

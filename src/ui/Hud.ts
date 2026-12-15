@@ -2,6 +2,7 @@ import { TILE, VIEW_H, VIEW_W, WORLD_TILES } from '../config';
 import type { Renderer } from '../engine/Renderer';
 import type { DialogueRunner } from '../systems/Dialogue';
 import type { PlayScene } from '../scenes/PlayScene';
+import { STATS, derive, xpToNext } from '../systems/Progression';
 
 const GOLD = '#e8a33c';
 const DIM = '#8a8098';
@@ -27,19 +28,24 @@ export function drawHud(r: Renderer, g: PlayScene): void {
   bar(r, 18, 6, 70, p.hp / p.maxHp, '#e84a3a');
   r.text('CK', 6, 13, { size: 6, color: '#8ab8ff' });
   bar(r, 18, 14, 70, p.chakra / p.maxChakra, '#3a7ae8');
+  // Level, rank and XP
+  const rank = g.content.ranks[s.rank]?.name ?? s.rank;
+  r.text(`Lv ${s.level} ${rank}${s.statPoints ? `  +${s.statPoints} [C]` : ''}`, 6, 21, { size: 6, color: s.statPoints ? '#ffdf3a' : '#e8dcc8' });
+  r.rect(6, 28, 82, 2, '#2a2438');
+  r.rect(6, 28, 82 * Math.min(1, s.xp / xpToNext(s.level)), 2, '#b08aff');
   const jid = s.jutsu[p.selected];
   if (jid) {
     const j = g.content.jutsu[jid];
     const ready = p.jutsuCd <= 0 && p.chakra >= j.cost;
-    r.text(`[K] ${j.name} (${j.cost})${s.jutsu.length > 1 ? '  Tab' : ''}`, 6, 22, { size: 6, color: ready ? '#f4ecd8' : DIM });
+    r.text(`[K] ${j.name} (${j.cost})${s.jutsu.length > 1 ? '  Tab' : ''}`, 6, 33, { size: 6, color: ready ? '#f4ecd8' : DIM });
   }
   // Objective tracker: most recently updated active quest.
   const active = Object.entries(s.quests).filter(([, q]) => q.status === 'active');
   const tracked = active[active.length - 1];
   if (tracked) {
     const stage = g.quests.current(tracked[0]);
-    r.text(g.quests.title(tracked[0]), 6, 31, { size: 6, color: GOLD });
-    r.wrap(stage?.objective ?? '', 150, 6).forEach((line, i) => r.text(line, 6, 38 + i * 7, { size: 6 }));
+    r.text(g.quests.title(tracked[0]), 6, 43, { size: 6, color: GOLD });
+    r.wrap(stage?.objective ?? '', 150, 6).forEach((line, i) => r.text(line, 6, 50 + i * 7, { size: 6 }));
   }
   // Clock & karma
   const night = s.isNight();
@@ -47,7 +53,7 @@ export function drawHud(r: Renderer, g: PlayScene): void {
   r.text(s.karmaTitle(), VIEW_W - 6, 13, { size: 6, align: 'right', color: s.karma >= 15 ? '#ffb05a' : s.karma <= -15 ? '#b07aff' : DIM });
   // Inventory
   r.text(`Ryo ${s.itemCount('ryo')}   Med x${s.itemCount('med_pack')} [H]${s.itemCount('forbidden_scroll') ? '   Scroll [U]' : ''}`, 6, VIEW_H - 10, { size: 6 });
-  r.text('M map  L journal  Esc menu', VIEW_W - 6, VIEW_H - 10, { size: 6, align: 'right', color: DIM });
+  r.text('M map  L journal  C ninja  Esc menu', VIEW_W - 6, VIEW_H - 10, { size: 6, align: 'right', color: DIM });
 
   // Interaction prompt
   const npc = g.interactTarget;
@@ -176,12 +182,12 @@ export function drawJournal(r: Renderer, g: PlayScene): void {
 
 export function drawPause(r: Renderer): void {
   r.rect(0, 0, VIEW_W, VIEW_H, 'rgba(5,4,12,0.8)');
-  r.panel(VIEW_W / 2 - 110, 22, 220, 180, 0.96);
+  r.panel(VIEW_W / 2 - 120, 22, 240, 180, 0.96);
   r.text('PAUSED', VIEW_W / 2, 30, { size: 9, align: 'center', color: GOLD });
   const rows = [
     ['WASD / Arrows', 'Move'], ['Shift', 'Run'], ['J', 'Attack / slash grass'], ['K', 'Use jutsu'],
     ['Tab', 'Cycle jutsu'], ['E', 'Talk / interact'], ['H', 'Use med pack'], ['U', 'Read scroll'],
-    ['M / L', 'Map / Journal'], ['F5 / F9', 'Save / Load'], ['Esc', 'Resume'],
+    ['M / L / C', 'Map / Journal / Ninja'], ['F5 / F9', 'Save / Load'], ['Esc', 'Resume'],
   ];
   rows.forEach(([k, v], i) => {
     r.text(k, VIEW_W / 2 - 96, 46 + i * 11, { size: 7, color: '#fff6c0' });
@@ -196,4 +202,53 @@ export function drawDefeat(r: Renderer): void {
   r.text('DEFEATED', VIEW_W / 2, VIEW_H / 2 - 20, { size: 14, align: 'center', color: '#ff6a5a' });
   r.text('You wake up later, somewhere safe... and lighter in the purse.', VIEW_W / 2, VIEW_H / 2 + 2, { size: 6, align: 'center' });
   r.text('Press Enter', VIEW_W / 2, VIEW_H / 2 + 16, { size: 6, align: 'center', color: GOLD });
+}
+
+export function drawCharacter(r: Renderer, g: PlayScene): void {
+  const s = g.state;
+  const d = derive(s);
+  r.rect(0, 0, VIEW_W, VIEW_H, 'rgba(5,4,12,0.75)');
+  r.panel(12, 10, VIEW_W - 24, VIEW_H - 20, 0.96);
+  const rank = g.content.ranks[s.rank];
+  r.text('NINJA', VIEW_W / 2, 15, { size: 8, align: 'center', color: GOLD });
+  r.text(`${rank?.name ?? s.rank}  -  Level ${s.level}`, 24, 28, { size: 8, color: '#fff6c0' });
+  r.text(rank?.description ?? '', 24, 39, { size: 6, color: DIM });
+  r.text(`XP ${s.xp} / ${xpToNext(s.level)}`, 24, 48, { size: 6 });
+  r.rect(24, 56, 150, 3, '#2a2438');
+  r.rect(24, 56, 150 * Math.min(1, s.xp / xpToNext(s.level)), 3, '#b08aff');
+
+  r.text(s.statPoints > 0 ? `${s.statPoints} point${s.statPoints > 1 ? 's' : ''} to spend` : 'No points to spend', 24, 66, {
+    size: 6, color: s.statPoints > 0 ? '#ffdf3a' : DIM,
+  });
+  STATS.forEach((st, i) => {
+    const y = 78 + i * 18;
+    const sel = i === g.statCursor;
+    if (sel) r.rect(20, y - 2, 175, 16, 'rgba(232,163,60,0.15)');
+    r.text(`${sel ? '>' : ' '} ${st.name}`, 22, y, { size: 7, color: sel ? '#fff6c0' : '#c8bcd8' });
+    r.text(String(s.stats[st.id]), 150, y, { size: 7, align: 'right', color: GOLD });
+    if (sel && s.statPoints > 0) r.text('+', 162, y, { size: 7, color: '#8aff9a' });
+    r.text(st.description, 30, y + 8, { size: 5, color: DIM });
+  });
+
+  const cx = 220;
+  r.text('Combat', cx, 28, { size: 7, color: GOLD });
+  const rows: [string, string][] = [
+    ['Max HP', String(d.maxHp)],
+    ['Max chakra', String(d.maxChakra)],
+    ['Chakra regen', `${d.chakraRegen.toFixed(1)}/s`],
+    ['Melee damage', String(d.meleeDamage)],
+    ['Jutsu power', `${Math.round(d.jutsuPower * 100)}%`],
+    ['Move speed', String(Math.round(d.speed))],
+  ];
+  rows.forEach(([k, v], i) => {
+    r.text(k, cx, 40 + i * 9, { size: 6 });
+    r.text(v, VIEW_W - 26, 40 + i * 9, { size: 6, align: 'right', color: '#fff6c0' });
+  });
+  r.text('Jutsu', cx, 100, { size: 7, color: GOLD });
+  s.jutsu.forEach((j, i) => {
+    const def = g.content.jutsu[j];
+    r.text(`${def.name} (${def.cost})`, cx, 111 + i * 14, { size: 6 });
+    r.text(r.fit(def.description, VIEW_W - 30 - cx, 5), cx + 4, 117 + i * 14, { size: 5, color: DIM });
+  });
+  r.text('Up/Down choose   Enter spend   C close', VIEW_W / 2, VIEW_H - 18, { size: 5, align: 'center', color: DIM });
 }

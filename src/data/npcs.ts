@@ -45,12 +45,20 @@ export const NPCS: NpcDef[] = [
     spawnWhen: { time: 'night' },
     look: { skin: '#e8c0a0', hair: '#222222', style: 'short', outfit: '#3a2a4a', trim: '#a88a3a', pants: '#2a2a2a', mask: '#e8e8e8' },
   },
+  {
+    id: 'proctor_rinko', name: 'Proctor Rinko', faction: 'leaf', behavior: 'guard', dialogue: 'proctor',
+    home: { landmark: 'leaf_village', spot: 'gate_w', dx: 4 }, hp: 150, damage: 9, speed: 66,
+    // A sparring partner: only fights during the exam duel, and yields instead of dying.
+    hostileWhen: { quest: 'chunin_exam', stage: 'duel' }, yields: true, yieldDialogue: 'proctor', xp: 0,
+    look: { skin: '#f1c79b', hair: '#4a2a6a', style: 'long', outfit: '#4f6b3a', trim: '#2f3f22', pants: '#2b3a5c', band: '#2b3a5c' },
+  },
   // --- Forgotten Shrine ---
   {
     id: 'kazan', name: 'Kazan', faction: 'rogue', behavior: 'idle', dialogue: 'kazan',
     home: { landmark: 'old_shrine', spot: 'altar' }, hp: 140, damage: 14, speed: 62, ranged: true,
     look: { skin: '#e8c0a0', hair: '#9a2a2a', style: 'spiky', outfit: '#2e2e3e', trim: '#7a1e2a', pants: '#24242e', band: '#555566' },
     loot: [{ item: 'forbidden_scroll', when: { not: { flag: 'kazan_gave_scroll' } } }], ryo: [50, 80],
+    yields: true, yieldDialogue: 'kazan',
   },
   // --- Tea House ---
   {
@@ -63,13 +71,13 @@ export const NPCS: NpcDef[] = [
     id: 'boss_gonzo', name: 'Boss Gonzo', faction: 'bandits', behavior: 'guard', dialogue: 'gonzo',
     home: { landmark: 'bandit_camp', spot: 'fire' }, hp: 160, damage: 16, speed: 50,
     hostileWhen: { all: [{ flag: 'gonzo_fight' }, { not: { flag: 'joined_bandits' } }] },
-    spawnWhen: { not: { flag: 'bandits_gone' } }, ryo: [120, 160],
+    spawnWhen: { not: { flag: 'bandits_gone' } }, ryo: [120, 160], yields: true, yieldDialogue: 'gonzo',
     look: { skin: '#c48a5a', hair: '#1a1a1a', style: 'short', outfit: '#7a3a2a', trim: '#2a1a14', pants: '#3a2a20', mask: '#2a1a14' },
   },
   ...[0, 1, 2].map((i): NpcDef => ({
     id: `camp_bandit_${i}`, name: 'Bandit', faction: 'bandits', behavior: 'guard',
     home: { landmark: 'bandit_camp', spot: `tent${i}` }, hp: 45, damage: 8, ranged: i === 1,
-    spawnWhen: { not: { flag: 'bandits_gone' } }, ryo: [10, 25],
+    spawnWhen: { not: { flag: 'bandits_gone' } }, ryo: [10, 25], yields: true,
     // Camp bandits wait for the boss's word: you can walk in and talk first.
     hostileWhen: { all: [{ flag: 'gonzo_fight' }, { not: { flag: 'joined_bandits' } }] },
     look: { skin: '#d9a377', hair: '#4a3020', style: i === 2 ? 'bald' : 'short', outfit: '#6b5a44', trim: '#3a2e22', pants: '#4a4036', mask: '#7a2a2a' },

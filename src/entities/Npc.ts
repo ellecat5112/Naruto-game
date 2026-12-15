@@ -23,6 +23,9 @@ export interface NpcOptions {
   chunkKey?: string;
   loot?: { item: string; count?: number; when?: Condition }[];
   ryo?: [number, number];
+  yields?: boolean;
+  yieldDialogue?: string;
+  xp?: number;
 }
 
 type AiState = 'idle' | 'wander' | 'combat' | 'flee' | 'return';
@@ -38,6 +41,10 @@ export class Npc extends Actor {
   readonly homeY: number;
   aggro = false; // personal grudge for this session
   provokedByPlayer = false; // the player attacked first: killing it is murder
+  yielded = false; // surrendered: waits for the player to decide its fate
+  xpAwarded = false;
+  executed = false; // killed after surrendering
+  leaving = 0; // >0: spared, running off before despawning
   fleeT = 0;
   state: AiState = 'idle';
   target: Actor | null = null;
@@ -58,10 +65,59 @@ export class Npc extends Actor {
     return this.opts.behavior;
   }
 
+  /** Can talk: has a dialogue, or has surrendered. */
+  get talkable(): boolean {
+    return !!this.opts.dialogue || this.yielded;
+  }
+
+  get currentDialogue(): string | undefined {
+    return this.yielded ? (this.opts.yieldDialogue ?? 'surrender') : this.opts.dialogue;
+  }
+
+  takeDamage(amount: number, from: Actor | null, g: PlayScene): void {
+    if (this.dead || this.invulnT > 0) return;
+    const threshold = this.maxHp * 0.2;
+    if (this.opts.yields && !this.yielded && from?.side === 'player' && this.hp - amount <= threshold && g.isHostile(this)) {
+      super.takeDamage(Math.max(0, this.hp - Math.max(1, threshold)), from, g);
+      this.surrender(g);
+      return;
+    }
+    super.takeDamage(amount, from, g);
+  }
+
+  surrender(g: PlayScene): void {
+    this.yielded = true;
+    this.windupT = 0;
+    this.target = null;
+    this.kx = this.ky = 0;
+    g.bus.emit('npc.yielded', { id: this.id, victim: this });
+  }
+
+  /** Spared: named NPCs get back up; random encounters run off. */
+  release(g: PlayScene): void {
+    this.yielded = false;
+    this.aggro = false;
+    this.provokedByPlayer = false;
+    delete g.state.hostileNpcs[this.id];
+    delete g.state.flags[`yielded:${this.id}`];
+    if (this.opts.named) this.hp = Math.max(this.hp, this.maxHp * 0.5);
+    else this.leaving = 2.5;
+  }
+
   update(dt: number, g: PlayScene): void {
     this.tickTimers(dt, g.world);
     this.fleeT = Math.max(0, this.fleeT - dt);
     this.moving = false;
+    if (this.yielded) return;
+    if (this.leaving > 0) {
+      this.leaving -= dt;
+      this.flee(dt, g);
+      if (this.leaving <= 0) {
+        g.particles.smoke(this.x, this.y - 6, 8);
+        this.removed = true;
+      }
+      return;
+    }
     const hostile = g.isHostile(this);
 
     if (this.behavior === 'civilian') {
@@ -126,7 +182,7 @@ export class Npc extends Actor {
 
   private flee(dt: number, g: PlayScene): void {
     const p = g.player;
-    if (this.distTo(p) < 120) {
+    if (this.distTo(p) < 120 || this.leaving > 0) {
       if (!this.walk(this.x - p.x, this.y - p.y, dt, g, 1.3)) this.walk(p.y - this.y, this.x - p.x, dt, g, 1.3);
     }
   }
@@ -165,8 +221,25 @@ export class Npc extends Actor {
   }
 
   draw(ctx: CanvasRenderingContext2D, camX: number, camY: number, g: PlayScene): void {
-    this.drawActor(ctx, camX, camY);
     const sx = Math.round(this.x - camX);
+    if (this.yielded) {
+      // Kneeling: sprite pressed down, white flag above.
+      this.facing = 'down';
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx - 8, Math.round(this.y - 13 - camY), 16, 14);
+      ctx.clip();
+      ctx.translate(0, 3);
+      this.drawActor(ctx, camX, camY);
+      ctx.restore();
+      const fy = Math.round(this.y - 22 - camY);
+      ctx.fillStyle = '#5a3a2a';
+      ctx.fillRect(sx + 5, fy, 1, 9);
+      ctx.fillStyle = '#f4f4f4';
+      ctx.fillRect(sx + 6, fy, 4, 3);
+      return;
+    }
+    this.drawActor(ctx, camX, camY);
     const sy = Math.round(this.y - 18 - camY);
     if (this.windupT > 0) {
       ctx.fillStyle = '#ff4a3a';

@@ -3,6 +3,7 @@ import type { Actor } from '../entities/Entity';
 import { Npc } from '../entities/Npc';
 import type { PlayScene } from '../scenes/PlayScene';
 import { apply, evaluate } from './Logic';
+import { defeatXp } from './Progression';
 
 /**
  * Systemic consequences: nothing in the world is "essential" or invulnerable.
@@ -18,6 +19,41 @@ export class Consequences {
     bus.on('actor.damaged', (e) => this.onDamaged(e.victim as Actor, e.attacker as Actor | null));
     bus.on('actor.killed', (e) => this.onKilled(e.victim as Actor, e.attacker as Actor | null));
     bus.on('tile.burned', (e) => this.onBurned(e.tx as number, e.ty as number, e.bySide as string));
+    bus.on('npc.yielded', (e) => this.onYielded(e.victim as Npc));
+    bus.on('speaker.action', (e) => this.onSpeakerAction(e.action as string, e.id as string | undefined));
+  }
+
+  /** XP for beating an enemy is the same whether you then spare or kill it. */
+  private awardXp(npc: Npc): void {
+    if (npc.xpAwarded || npc.provokedByPlayer) return;
+    npc.xpAwarded = true;
+    const xp = npc.opts.xp ?? defeatXp(npc.maxHp, npc.opts.damage ?? 8);
+    if (xp > 0) apply({ xp }, this.g.logicCtx);
+  }
+
+  private onYielded(npc: Npc): void {
+    if (npc.opts.named) this.g.state.flags[`yielded:${npc.id}`] = true;
+    this.awardXp(npc);
+    this.g.bus.emit('notify', { text: `${npc.name} yields! [E] to talk`, color: '#fff6c0' });
+  }
+
+  private onSpeakerAction(action: string, id: string | undefined): void {
+    const g = this.g;
+    const npc = g.actors.find((a): a is Npc => a instanceof Npc && a.id === id);
+    if (!npc || npc.dead) return;
+    if (action === 'rob') {
+      const [lo, hi] = npc.opts.ryo ?? [5, 15];
+      g.applyEffect({ give: 'ryo', count: Math.round((lo + hi) * 0.75) + 5 });
+      npc.opts.ryo = [0, 0];
+      npc.release(g);
+    } else if (action === 'spare') {
+      npc.release(g);
+    } else if (action === 'execute') {
+      npc.executed = true;
+      npc.yielded = false;
+      npc.invulnT = 0;
+      npc.die(g.player, g);
+    }
   }
 
   update(dt: number): void {
@@ -29,9 +65,9 @@ export class Consequences {
 
   private onDamaged(victim: Actor, attacker: Actor | null): void {
     if (!(victim instanceof Npc) || attacker?.side !== 'player') return;
-    const innocent = !this.g.isHostile(victim);
-    victim.aggro = true;
+    const innocent = !this.g.isHostile(victim) && !victim.yielded;
     if (innocent) {
+      victim.aggro = true;
       victim.provokedByPlayer = true;
       victim.fleeT = 8;
       if (victim.opts.named) this.g.state.hostileNpcs[victim.id] = true;
@@ -49,6 +85,7 @@ export class Consequences {
     } else g.director.markKilled(victim.id);
 
     if (attacker?.side !== 'player') return;
+    this.awardXp(victim);
     // Loot goes straight to the pack.
     const [lo, hi] = victim.opts.ryo ?? [0, 0];
     const ryo = lo + Math.floor(Math.random() * (hi - lo + 1));
@@ -56,7 +93,11 @@ export class Consequences {
     for (const l of victim.opts.loot ?? []) {
       if (evaluate(l.when, g.logicCtx)) g.applyEffect({ give: l.item, count: l.count ?? 1 });
     }
-    if (victim.provokedByPlayer) {
+    if (victim.executed) {
+      // Killing someone who surrendered: no reward in honor, and witnesses talk.
+      apply({ karma: -8 }, g.logicCtx);
+      if (victim.faction !== 'bandits') this.crime('execution', victim.faction, victim, 15, `${victim.id}:exec`);
+    } else if (victim.provokedByPlayer) {
       apply({ karma: -15 }, g.logicCtx);
       this.crime('murder', victim.faction, victim, 25, `${victim.id}:murder`);
     } else if (victim.faction === 'bandits') {

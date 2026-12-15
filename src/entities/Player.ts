@@ -4,6 +4,7 @@ import { Actor, overlaps } from './Entity';
 import { Clone } from './Clone';
 import { Projectile } from './Projectile';
 import { TILE } from '../config';
+import { derive, type DerivedStats } from '../systems/Progression';
 
 export class Player extends Actor {
   chakra = 100;
@@ -14,6 +15,7 @@ export class Player extends Actor {
   private dashVx = 0;
   private dashVy = 0;
   private sinkWarn = 0;
+  stats!: DerivedStats;
 
   constructor(readonly look: Look) {
     super('player', 'You', 'player', 'leaf', look, 100);
@@ -27,6 +29,7 @@ export class Player extends Actor {
     this.tickTimers(dt, world);
     this.jutsuCd = Math.max(0, this.jutsuCd - dt);
     this.sinkWarn = Math.max(0, this.sinkWarn - dt);
+    this.applyStats(g);
 
     // --- Movement ---
     let mx = (inp.isHeld('right') ? 1 : 0) - (inp.isHeld('left') ? 1 : 0);
@@ -61,7 +64,7 @@ export class Player extends Actor {
         if (this.hp <= 0) this.die(null, g);
       }
     } else {
-      this.chakra = Math.min(this.maxChakra, this.chakra + 6 * dt);
+      this.chakra = Math.min(this.maxChakra, this.chakra + this.stats.chakraRegen * dt);
     }
     if (this.lastHurt > 6) this.hp = Math.min(this.maxHp, this.hp + 1.5 * dt);
 
@@ -80,12 +83,22 @@ export class Player extends Actor {
     }
   }
 
+  /** Recompute derived numbers from the stat sheet (cheap; done every tick). */
+  applyStats(g: PlayScene): void {
+    this.stats = derive(g.state);
+    this.maxHp = this.stats.maxHp;
+    this.maxChakra = this.stats.maxChakra;
+    this.speed = this.stats.speed;
+    this.hp = Math.min(this.hp, this.maxHp);
+    this.chakra = Math.min(this.chakra, this.maxChakra);
+  }
+
   private melee(g: PlayScene): void {
-    this.attackCd = 0.32;
+    this.attackCd = this.stats.attackCooldown;
     this.swingT = 0.15;
     const box = this.frontBox(14);
     for (const a of g.actors) {
-      if (a !== this && !a.dead && a.side !== 'player' && overlaps(box, a.body)) a.takeDamage(10, this, g);
+      if (a !== this && !a.dead && a.side !== 'player' && overlaps(box, a.body)) a.takeDamage(this.stats.meleeDamage, this, g);
     }
     // Slash through tall grass: sometimes there's something hidden in it.
     const tx = Math.floor((box.x + box.w / 2) / TILE);
@@ -116,8 +129,20 @@ export class Player extends Actor {
     const [fx, fy] = this.dirVec;
     switch (id) {
       case 'fireball':
-        g.addEntity(new Projectile(this, 'fireball', this.x + fx * 8, this.y - 7 + fy * 8, fx * 190, fy * 190, 30));
+        g.addEntity(new Projectile(this, 'fireball', this.x + fx * 8, this.y - 7 + fy * 8, fx * 190, fy * 190, Math.round(30 * this.stats.jutsuPower)));
         break;
+      case 'wind_blade': {
+        const p = new Projectile(this, 'wind', this.x + fx * 8, this.y - 7 + fy * 8, fx * 260, fy * 260, Math.round(22 * this.stats.jutsuPower));
+        p.life = 0.7;
+        g.addEntity(p);
+        break;
+      }
+      case 'healing_palm': {
+        const amount = Math.round(35 * this.stats.jutsuPower);
+        this.hp = Math.min(this.maxHp, this.hp + amount);
+        for (let i = 0; i < 3; i++) g.particles.burst(this.x, this.y - 8 - i * 3, '#7aff8a', 6);
+        break;
+      }
       case 'substitution':
         g.particles.smoke(this.x, this.y - 6, 12);
         this.dashT = 0.16;

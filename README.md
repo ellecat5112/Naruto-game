@@ -25,6 +25,7 @@ npm run build      # production build in dist/
 | H | Use med pack |
 | U | Read the Forbidden Scroll (once you have it) |
 | M / L | World map / journal (quests, reputation, karma) |
+| C | Ninja screen: level, rank, spend stat points |
 | F5 / F9 | Save / load |
 | Esc | Pause and show controls (N starts a new game) |
 
@@ -64,6 +65,27 @@ npm run build      # production build in dist/
   sink. Fireballs set grass and trees alight, and fire spreads. Shadow clones
   draw enemy attention. Substitution lets you dash and dodge.
 
+**Progression**
+- **XP and levels.** You earn XP by defeating enemies, finishing quests and
+  discovering places. Sparing an enemy earns the same XP as killing it, so
+  mercy never costs you. Each level gives 3 stat points to spend on the
+  Ninja screen (C): Vitality, Chakra, Taijutsu, Ninjutsu or Agility. All
+  balance formulas are in `src/systems/Progression.ts`.
+- **Ninja ranks**, granted through story choices:
+  - **Genin** at the start.
+  - **Chunin** by passing the Chunin Exam, a duel against Proctor Rinko
+    that you must win without killing her. If you lose, you can retry; if
+    you kill her, the exam fails. Passing ends with a one-time choice of
+    specialty: Healing Palm (medical ninjutsu), Wind Blade (pierces enemies
+    and fells trees) or the Taijutsu style (+50% melee damage).
+  - **Jonin**, offered by the Elder once you are trusted and strong enough.
+  - **Missing-nin**, if you join the rogues instead.
+- **Surrender.** Bandits, Kazan and Boss Gonzo give up at low HP instead of
+  dying. Talk to them to spare them, rob them, or execute them. Executing
+  someone who surrendered costs karma, and it is a crime if anyone from
+  their faction sees it. Defeating Kazan in a fight is now another way to
+  get the scroll.
+
 **Example story: "The Forbidden Scroll".** Recover the scroll by persuading
 Kazan (needs an honorable reputation), buying it, offering a dark bargain
 (needs a ruthless reputation) or killing him. Read the scroll to learn a
@@ -85,7 +107,8 @@ src/
   systems/             WorldState (all player-driven state, JSON-serializable)
                        Logic (Condition/Effect language), Quests, Dialogue,
                        Director (NPC spawning), Consequences (crime/witness/
-                       karma/loot), Save
+                       karma/loot/XP/surrender), Progression (XP curve, stats,
+                       balance formulas), Save
   entities/            Actor physics, Player, Npc AI, Clone, Projectile, Particles
   render/              procedural TileArt / CharacterArt, chunk WorldRenderer,
                        Lighting, MapView
@@ -108,7 +131,11 @@ Story logic is never hard-coded. Content in `src/data/` uses two primitives
 // Effect: changes world state
 { give: 'ryo', count: 300 }  { addRep: 'leaf', value: 30 }  { karma: -15 }  { learn: 'fireball' }
 { startQuest: 'bandit_trouble' }  { hostile: 'kazan' }  { remove: 'kazan' }  { setFlag: 'clan_pardon' }
+{ xp: 150 }  { rank: 'chunin' }  { statPoints: 2 }  { speaker: 'spare' | 'rob' | 'execute' }
+{ if: { level: 3 }, then: [...], else: [...] }
 ```
+
+The progression conditions are `{ level: 3 }` and `{ rank: ['chunin', 'jonin'] }`.
 
 Anything can gate anything. Dialogue choices, quest transitions, NPC spawning
 (`spawnWhen`), NPC hostility (`hostileWhen`) and loot all use the same
@@ -118,7 +145,9 @@ language.
 
 - **NPC:** add an entry to `src/data/npcs.ts`, with a look (colours and hair
   style generate the sprite), a home landmark and spot, a behaviour
-  (`idle | wander | guard | civilian`) and optionally a dialogue.
+  (`idle | wander | guard | civilian`) and optionally a dialogue. Set
+  `yields: true` (and optionally `yieldDialogue`) to make the NPC
+  surrender instead of dying.
 - **Dialogue:** add to `src/data/dialogues.ts`. The first `entries` item whose
   condition holds picks the opening node. A choice can carry `when`,
   `locked`, `effects` and `next`.
@@ -138,5 +167,5 @@ reached on foot from the start.
 - Hand-drawn sprite sheets to replace the procedural art (the `Look` and tile
   painters are the only places to change)
 - Interiors, NPC daily schedules, a trading economy, more jutsu and items
-- A ninja rank and progression system, and a bounty system for crimes
+- A bounty system for crimes, and more exams and rank-gated missions
 - Sound and music, and gamepad input

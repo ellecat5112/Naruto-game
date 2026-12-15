@@ -28,16 +28,19 @@ export const QUESTS: Record<string, QuestDef> = {
         objective: 'Outcome: returned the scroll to the Hidden Leaf.',
         log: 'I returned the scroll to Elder Hoshiro.',
         end: 'success',
+        effects: [{ xp: 150 }],
       },
       sold: {
         objective: 'Outcome: sold the scroll to the Hidden Sand.',
         log: 'I sold the Leaf\'s secrets to the Sand. The Leaf will not forget.',
         end: 'success',
+        effects: [{ xp: 150 }],
       },
       rogue: {
         objective: 'Outcome: joined Kazan and the rogue brotherhood.',
         log: 'I gave the scroll to Kazan and took the slashed headband.',
         end: 'success',
+        effects: [{ xp: 150 }, { rank: 'missing_nin' }],
       },
     },
   },
@@ -64,8 +67,46 @@ export const QUESTS: Record<string, QuestDef> = {
           { when: { flag: 'joined_bandits' }, to: 'betrayed' },
         ],
       },
-      done: { objective: 'Outcome: the road is safe again.', log: 'Tama rewarded me. Travelers can use the road again.', end: 'success' },
+      done: { objective: 'Outcome: the road is safe again.', log: 'Tama rewarded me. Travelers can use the road again.', end: 'success', effects: [{ xp: 120 }] },
       betrayed: { objective: 'Outcome: you joined the bandits.', log: 'I sided with Boss Gonzo. Tama will get no help from me.', end: 'failure' },
+    },
+  },
+  chunin_exam: {
+    id: 'chunin_exam',
+    title: 'The Chunin Exam',
+    start: 'ready',
+    stages: {
+      ready: {
+        objective: 'Tell Proctor Rinko (west street, Leaf) when you are ready to duel.',
+        log: 'Proctor Rinko agreed to test me. The final trial is a duel against her.',
+        marker: 'leaf_village',
+        transitions: [{ when: { flag: 'exam_duel' }, to: 'duel' }],
+      },
+      duel: {
+        objective: 'Defeat Proctor Rinko until she yields. Do not kill her.',
+        log: 'The duel has begun.',
+        transitions: [
+          { on: 'npc.yielded', match: { id: 'proctor_rinko' }, to: 'passed' },
+          { when: { dead: 'proctor_rinko' }, to: 'failed' },
+          // Losing isn't the end: recover and try again.
+          { on: 'player.defeated', to: 'ready', effects: [{ setFlag: 'exam_duel', value: false }, { notify: 'You lost the duel. Rinko will let you try again.' }] },
+        ],
+      },
+      passed: {
+        objective: 'Speak with Proctor Rinko and choose your specialty.',
+        log: 'Rinko yielded. I passed the duel!',
+        transitions: [
+          { when: { flag: 'exam_passed' }, to: 'done' },
+          { when: { dead: 'proctor_rinko' }, to: 'failed' },
+        ],
+      },
+      done: { objective: 'Outcome: promoted to Chunin.', log: 'I am a Chunin of the Leaf.', end: 'success', effects: [{ xp: 100 }] },
+      failed: {
+        objective: 'Outcome: you killed your proctor.',
+        log: 'Rinko is dead by my hand. No village will promote me now.',
+        end: 'failure',
+        effects: [{ karma: -10 }],
+      },
     },
   },
 };

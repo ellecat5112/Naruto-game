@@ -17,6 +17,8 @@ export type Condition =
   | { quest: string; status?: QuestStatus | 'inactive'; stage?: string | string[] }
   | { dead: string }
   | { time: 'day' | 'night' }
+  | { level: number } // player level is at least this
+  | { rank: string | string[] } // player's ninja rank is one of these
   | { all: Condition[] }
   | { any: Condition[] }
   | { not: Condition };
@@ -36,6 +38,12 @@ export type Effect =
   | { remove: string } // permanently remove a named NPC from the world (leaves, moves away...)
   | { heal: number }
   | { notify: string }
+  | { xp: number }
+  | { rank: string }
+  | { statPoints: number }
+  | { if: Condition; then: Effect[]; else?: Effect[] }
+  /** Act on the NPC you're talking to (used by surrender dialogues). */
+  | { speaker: 'spare' | 'rob' | 'execute' }
   | { emit: string; data?: Record<string, unknown> };
 
 export type QuestStatus = 'active' | 'success' | 'failure';
@@ -64,6 +72,14 @@ export interface JutsuDef {
   cooldown: number;
   description: string;
 }
+
+export interface RankDef {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export type StatId = 'vitality' | 'chakra' | 'taijutsu' | 'ninjutsu' | 'agility';
 
 export interface ItemDef {
   id: string;
@@ -109,6 +125,12 @@ export interface NpcDef {
   hostileWhen?: Condition;
   loot?: { item: string; count?: number; when?: Condition }[];
   ryo?: [number, number];
+  /** Gives up at low HP instead of dying; the player then decides their fate. */
+  yields?: boolean;
+  /** Dialogue opened by talking to the NPC after it yields (default: 'surrender'). */
+  yieldDialogue?: string;
+  /** XP for defeating it (default derived from HP and damage). */
+  xp?: number;
 }
 
 export interface DialogueChoice {
@@ -176,4 +198,6 @@ export interface SpawnRule {
   ranged?: boolean;
   hostileWhen?: Condition;
   ryo: [number, number];
+  yields?: boolean;
+  xp?: number;
 }

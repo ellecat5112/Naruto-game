@@ -1,6 +1,7 @@
 import type { EventBus } from '../engine/EventBus';
 import type { Condition, Effect, Op } from '../data/types';
 import type { WorldState } from './WorldState';
+import { addXp } from './Progression';
 
 export interface QuestApi {
   start(id: string): void;
@@ -11,6 +12,8 @@ export interface LogicContext {
   state: WorldState;
   bus: EventBus;
   quests?: QuestApi;
+  /** NPC the player is currently talking to (set by the dialogue runner). */
+  speakerId?: string;
 }
 
 function compare(a: number, op: Op, b: number): boolean {
@@ -38,6 +41,8 @@ export function evaluate(c: Condition | undefined, ctx: LogicContext): boolean {
   if ('jutsu' in c) return s.jutsu.includes(c.jutsu);
   if ('dead' in c) return !!s.dead[c.dead];
   if ('time' in c) return s.isNight() === (c.time === 'night');
+  if ('level' in c) return s.level >= c.level;
+  if ('rank' in c) return (Array.isArray(c.rank) ? c.rank : [c.rank]).includes(s.rank);
   if ('quest' in c) {
     const q = s.quests[c.quest];
     if (c.status === 'inactive') return !q;
@@ -89,6 +94,15 @@ export function apply(e: Effect, ctx: LogicContext): void {
     bus.emit('npc.removed', { id: e.remove });
   } else if ('heal' in e) bus.emit('player.heal', { amount: e.heal });
   else if ('notify' in e) bus.emit('notify', { text: e.notify });
+  else if ('xp' in e) addXp(s, e.xp, bus);
+  else if ('rank' in e) {
+    s.rank = e.rank;
+    bus.emit('rank.changed', { rank: e.rank });
+  } else if ('statPoints' in e) s.statPoints += e.statPoints;
+  else if ('if' in e) {
+    applyAll(evaluate(e.if, ctx) ? e.then : e.else, ctx);
+    return;
+  } else if ('speaker' in e) bus.emit('speaker.action', { action: e.speaker, id: ctx.speakerId });
   else if ('emit' in e) bus.emit(e.emit, e.data ?? {});
   else console.warn('Unknown effect', e);
   bus.emit('state.changed');

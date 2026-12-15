@@ -63,6 +63,7 @@ export class Director {
           id: def.id, name: def.name, faction: def.faction, look: def.look, x: home.x, y: home.y,
           hp: def.hp, damage: def.damage, speed: def.speed, behavior: def.behavior, ranged: def.ranged,
           dialogue: def.dialogue, hostileWhen: def.hostileWhen, named: true, loot: def.loot, ryo: def.ryo,
+          yields: def.yields, yieldDialogue: def.yieldDialogue, xp: def.xp,
         });
         this.named.set(def.id, npc);
         this.g.addEntity(npc);
@@ -148,6 +149,7 @@ export class Director {
           id, name: rule.name, faction: rule.faction, look: rule.look, x: x + ox, y: y + oy,
           hp: rule.hp, damage: rule.damage, speed: rule.speed, ranged: rule.ranged, behavior: 'wander',
           hostileWhen: rule.hostileWhen, chunkKey: `${cx},${cy},${this.g.state.day}`, ryo: rule.ryo,
+          yields: rule.yields, xp: rule.xp,
         });
         if (npc.collides(world, npc.x, npc.y)) {
           npc.x = x;
